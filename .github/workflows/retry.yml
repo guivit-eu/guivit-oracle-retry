@@ -1,6 +1,7 @@
-# Keeps launch.mjs trying day and night: each run tries for up to 340 minutes; the hourly schedule
-# queues the next one (concurrency keeps a single run going and one waiting). Once the machine
-# exists, the workflow turns itself off.
+# Keeps launch.mjs trying day and night: each run tries for up to 340 minutes and, with no machine
+# yet, starts the next one itself (GitHub fires the hourly schedule only now and then, so it is a
+# fallback). Concurrency keeps a single run going and one waiting. Once the machine exists, the
+# workflow turns itself off.
 name: retry
 
 on:
@@ -33,5 +34,11 @@ jobs:
           SSH_PUBLIC_KEY: ${{ secrets.SSH_PUBLIC_KEY }}
       - if: steps.launch.outputs.created == 'true'
         run: gh workflow disable retry.yml --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      # A run that ended without capacity hands over at once. A failed one does not, so an error
+      # cannot loop: the schedule tries again later.
+      - if: steps.launch.outputs.created != 'true'
+        run: gh workflow run retry.yml --repo "$GITHUB_REPOSITORY" --ref main
         env:
           GH_TOKEN: ${{ github.token }}
